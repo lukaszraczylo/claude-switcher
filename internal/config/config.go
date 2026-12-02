@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/lukaszraczylo/claude-switcher/internal/merge"
+	"github.com/lukaszraczylo/claude-switcher/internal/pathx"
 )
 
 // Exclude lists entry-name globs left out of an account's shared directories.
@@ -40,6 +42,7 @@ type Account struct {
 	Settings map[string]any    `yaml:"settings,omitempty"`
 	Env      map[string]string `yaml:"env,omitempty"`
 	Dir      string            `yaml:"dir,omitempty"`
+	Paths    []string          `yaml:"paths,omitempty"` // folders whose subtrees use this account without a .clauderc
 	Exclude  Exclude           `yaml:"exclude,omitempty"`
 }
 
@@ -332,4 +335,56 @@ func normalize(v any) any {
 	default:
 		return v
 	}
+}
+
+// PathMatch is the account path rule that covers a dir.
+type PathMatch struct {
+	Account string
+	Rule    string // the rule's folder, with symlinks resolved
+}
+
+// MatchPath finds the most specific account path rule at or above dir.
+// Two accounts claiming the same folder is an error, so a launch never guesses.
+func MatchPath(g *Global, dir string) (PathMatch, bool, error) {
+	cwd, err := pathx.Real(dir)
+	if err != nil {
+		return PathMatch{}, false, err
+	}
+	var best PathMatch
+	for _, name := range sortedNames(g) {
+		for _, p := range g.Accounts[name].Paths {
+			rule, err := canonicalRule(p)
+			if err != nil {
+				return PathMatch{}, false, fmt.Errorf("account %q path %q: %w", name, p, err)
+			}
+			if !pathx.AtOrWithin(rule, cwd) || len(rule) < len(best.Rule) {
+				continue
+			}
+			if rule == best.Rule && name != best.Account {
+				return PathMatch{}, false, fmt.Errorf("path %s is claimed by accounts %q and %q", rule, best.Account, name)
+			}
+			best = PathMatch{Account: name, Rule: rule}
+		}
+	}
+	return best, best.Account != "", nil
+}
+
+func canonicalRule(p string) (string, error) {
+	e, err := ExpandHome(p)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(e) {
+		return "", errors.New("must be absolute or start with ~/")
+	}
+	return pathx.Real(e)
+}
+
+func sortedNames(g *Global) []string {
+	names := make([]string, 0, len(g.Accounts))
+	for n := range g.Accounts {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
 }

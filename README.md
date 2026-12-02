@@ -36,14 +36,19 @@ Use `claude-switcher install --bin-dir DIR` to put the symlink in another dir.
 
    The command saves the account in the config file and links `~/.claude-work` to `~/.claude`. Use `--dir DIR` to choose another dir.
 
-2. Go to a project dir and write a `.clauderc` for the account:
+2. Map folders to the account. Add `paths` to the account in the config file (see [Path rules](#path-rules)):
 
-   ```sh
-   cd ~/projects/client
-   claude-switcher init work
+   ```yaml
+   accounts:
+     work:
+       paths: ["~/projects/client"]
    ```
 
-3. Run `claude`, then run `/login` inside it.
+   Every dir below `~/projects/client` now uses the account. As an alternative, write a `.clauderc` in one dir with `claude-switcher init work`.
+
+3. Run `claude` in a mapped dir, then run `/login` inside it.
+
+You log in once for each account. Claude Code keeps the login in the Keychain item for the account dir, so every mapped project dir uses the same login.
 
 Account names match `^[a-z0-9][a-z0-9_-]{0,31}$`. The name `default` is reserved.
 
@@ -83,7 +88,21 @@ accounts:
         work-plugin@market: true
     env:                          # added to the claude environment
       ANTHROPIC_LOG: info
+    paths:                        # folders whose subtrees use this account
+      - ~/projects/client
 ```
+
+### Path rules
+
+Each entry in `paths` is a folder, written as an absolute path or with `~/`. The account applies to the folder and to every dir below it. Path rules do not need `allow`, because you wrote the config file yourself.
+
+The shim picks the account in this order:
+
+1. The most specific source wins. A `.clauderc` in the rule folder or below it wins over the rule. A path rule wins over a `.clauderc` in a dir above the rule folder.
+2. When two rules cover a dir, the longer folder wins.
+3. When two accounts list the same folder, the launch stops with an error.
+
+To keep one project on your personal account inside a mapped folder, put a `.clauderc` with `account: default` in that project and allow it.
 
 ### Exclude
 
@@ -157,7 +176,8 @@ The `list` command shows the login state by checking for the Keychain item `Clau
 - The shim runs only when you start `claude` from a shell that finds the shim first on PATH. An IDE extension that starts its own bundled `claude` bypasses the shim.
 - If `CLAUDE_CONFIG_DIR` is already set, the shim starts the real `claude` unchanged. This also covers child processes of a running session.
 - If `CLAUDE_SWITCHER_DISABLE=1` is set, the shim starts the real `claude` unchanged.
-- Without a `.clauderc` in the current dir or a parent dir, the shim starts the real `claude` unchanged.
+- Without a `.clauderc` or a path rule for the current dir, the shim starts the real `claude` unchanged.
+- If the config file does not parse, the shim stops with an error. A path rule could otherwise start a client dir on the default account. Fix the file, or set `CLAUDE_SWITCHER_DISABLE=1`.
 - The claude-switcher binary supports macOS only. The release build targets darwin on amd64 and arm64.
 
 ## Development

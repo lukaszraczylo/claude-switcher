@@ -493,3 +493,13 @@ func TestDoctorBrokenConfigAndNoClaude(t *testing.T) {
 	assertContains(t, h.out.String(), "FAIL config")
 	assertContains(t, h.out.String(), "FAIL no claude on PATH")
 }
+
+func TestStatusPathRule(t *testing.T) {
+	h := newHarness(t)
+	h.setAccounts(t, map[string]config.Account{"acme": {Paths: []string{"~/work"}}})
+	h.mustRun(t, "status")
+	out := h.out.String()
+	assertContains(t, out, "path rule:   "+h.cwd)
+	assertContains(t, out, "account:     acme")
+	assertContains(t, out, "dir:         "+h.acctDir("acme"))
+}

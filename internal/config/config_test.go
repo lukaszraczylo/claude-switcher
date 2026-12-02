@@ -442,3 +442,98 @@ func TestResolveMerge(t *testing.T) {
 		}
 	})
 }
+
+func TestMatchPath(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	work := filepath.Join(home, "work")
+	for _, d := range []string{"work/acme/app", "work/globex/api/sub", "work/acme/special/x", "private/p"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(home, "via-link")
+	if err := os.Symlink(filepath.Join(work, "globex"), link); err != nil {
+		t.Fatal(err)
+	}
+	g := &Global{Accounts: map[string]Account{
+		"biz-a":   {Paths: []string{"~/work/acme"}},
+		"biz-b":   {Paths: []string{filepath.Join(work, "globex"), "~/missing/later"}},
+		"special": {Paths: []string{"~/work/acme/special"}},
+	}}
+	tests := []struct {
+		name, dir, account, rule string
+		found                    bool
+	}{
+		{"rule folder itself", filepath.Join(work, "acme"), "biz-a", filepath.Join(work, "acme"), true},
+		{"deep subfolder", filepath.Join(work, "acme/app"), "biz-a", filepath.Join(work, "acme"), true},
+		{"most specific rule wins", filepath.Join(work, "acme/special/x"), "special", filepath.Join(work, "acme/special"), true},
+		{"absolute rule", filepath.Join(work, "globex/api/sub"), "biz-b", filepath.Join(work, "globex"), true},
+		{"cwd through symlink", filepath.Join(link, "api"), "biz-b", filepath.Join(work, "globex"), true},
+		{"no rule", filepath.Join(home, "private/p"), "", "", false},
+		{"sibling with shared prefix", filepath.Join(home, "work"), "", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, found, err := MatchPath(g, tc.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if found != tc.found || m.Account != tc.account || m.Rule != tc.rule {
+				t.Errorf("got %+v %v, want {%s %s} %v", m, found, tc.account, tc.rule, tc.found)
+			}
+		})
+	}
+}
+
+func TestMatchPathErrors(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	tests := []struct {
+		accounts map[string]Account
+		name     string
+		want     string
+	}{
+		{
+			name: "same folder in two accounts",
+			accounts: map[string]Account{
+				"a": {Paths: []string{"~/w"}},
+				"b": {Paths: []string{"~/w/"}},
+			},
+			want: "claimed by accounts",
+		},
+		{name: "relative rule", accounts: map[string]Account{"a": {Paths: []string{"w"}}}, want: "absolute"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := MatchPath(&Global{Accounts: tc.accounts}, filepath.Join(home, "w", "x"))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestMatchPathSameAccountTwice(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	g := &Global{Accounts: map[string]Account{"a": {Paths: []string{"~/w", "~/w"}}}}
+	if _, found, err := MatchPath(g, filepath.Join(home, "w")); err != nil || !found {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+}
+
+func TestLoadGlobalPaths(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "c.yaml")
+	writeFile(t, p, "accounts:\n  a:\n    paths: [\"~/w\", \"/abs\"]\n")
+	g, err := LoadGlobal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := g.Accounts["a"].Paths; !reflect.DeepEqual(got, []string{"~/w", "/abs"}) {
+		t.Errorf("paths = %v", got)
+	}
+}

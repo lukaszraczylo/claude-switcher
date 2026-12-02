@@ -179,15 +179,23 @@ func (a *App) cmdStatus(args []string) error {
 		return fmt.Errorf("get working dir: %w", err)
 	}
 	say(a.Stdout, "cwd:         %s\n", cwd)
-	rcPath, found, err := config.FindRC(cwd)
+	src, found, err := selectSource(g, cwd)
 	if err != nil {
 		return err
 	}
 	account, dir := config.DefaultAccount, ""
-	if !found {
+	switch {
+	case !found:
 		say(a.Stdout, "rc:          none\n")
-	} else if account, dir, err = a.statusRC(g, rcPath); err != nil {
-		return err
+	case src.rcPath == "":
+		say(a.Stdout, "path rule:   %s\n", src.match.Rule)
+		if account, dir, err = statusAccount(g, &config.RC{Account: src.match.Account}); err != nil {
+			return err
+		}
+	default:
+		if account, dir, err = a.statusRC(g, src.rcPath); err != nil {
+			return err
+		}
 	}
 	if dir == "" {
 		if dir, err = g.MainDir(); err != nil {
@@ -222,6 +230,11 @@ func (a *App) statusRC(g *config.Global, rcPath string) (account, dir string, er
 	if err != nil {
 		return "", "", err
 	}
+	return statusAccount(g, rc)
+}
+
+// statusAccount returns the account name and dir rc selects; dir is empty for the default account.
+func statusAccount(g *config.Global, rc *config.RC) (account, dir string, err error) {
 	eff, err := config.Resolve(g, rc)
 	if err != nil {
 		return "", "", err

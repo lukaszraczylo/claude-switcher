@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/lukaszraczylo/claude-switcher/internal/pathx"
 )
 
 const (
@@ -84,43 +86,18 @@ func Sync(mainDir, accountDir string, exclude map[string][]string, dryRun bool) 
 
 // checkSeparate refuses overlapping dirs: syncing main into itself would replace main's own symlinks.
 func checkSeparate(mainDir, acctDir string) error {
-	m, err := realPath(mainDir)
+	m, err := pathx.Real(mainDir)
 	if err != nil {
 		return err
 	}
-	a, err := realPath(acctDir)
+	a, err := pathx.Real(acctDir)
 	if err != nil {
 		return err
 	}
-	if m == a || within(m, a) || within(a, m) {
+	if pathx.AtOrWithin(m, a) || pathx.Within(a, m) {
 		return fmt.Errorf("account dir %q overlaps main dir %q", acctDir, mainDir)
 	}
 	return nil
-}
-
-// realPath resolves symlinks in p, or in its nearest existing parent when p does not exist yet.
-func realPath(p string) (string, error) {
-	r, err := filepath.EvalSymlinks(p)
-	if err == nil {
-		return r, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("resolve %q: %w", p, err)
-	}
-	parent := filepath.Dir(p)
-	if parent == p {
-		return p, nil
-	}
-	rp, err := realPath(parent)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(rp, filepath.Base(p)), nil
-}
-
-func within(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // lock creates the account dir and takes an exclusive flock; closing the file releases it.

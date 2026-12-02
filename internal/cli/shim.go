@@ -22,7 +22,6 @@ func (a *App) Shim(args []string) int {
 }
 
 func (a *App) shim(args []string) error {
-	// A broken config must not block plain launches, so its error only matters once a .clauderc needs an account.
 	g, _, cfgErr := a.loadGlobal()
 	if cfgErr != nil {
 		g = &config.Global{}
@@ -35,21 +34,22 @@ func (a *App) shim(args []string) error {
 	if a.getenv(configDirEnv) != "" || a.getenv(disableEnv) == "1" {
 		return a.passthrough(bin, args, env, cfgErr)
 	}
+	// Path rules live in the config, so a broken config could silently start a client folder on the default account.
+	if cfgErr != nil {
+		return fmt.Errorf("%w (fix the file, or set %s=1 to run claude unchanged)", cfgErr, disableEnv)
+	}
 	cwd, err := a.Getwd()
 	if err != nil {
 		return fmt.Errorf("get working dir: %w", err)
 	}
-	rcPath, found, err := config.FindRC(cwd)
+	src, found, err := selectSource(g, cwd)
 	if err != nil {
 		return err
 	}
 	if !found {
-		return a.passthrough(bin, args, env, cfgErr)
+		return a.Exec(bin, args, env)
 	}
-	if cfgErr != nil {
-		return cfgErr
-	}
-	eff, err := a.effectiveFor(g, rcPath)
+	eff, err := a.effectiveForSource(g, src)
 	if err != nil {
 		return err
 	}
@@ -66,6 +66,14 @@ func (a *App) shim(args []string) error {
 		return err
 	}
 	return a.Exec(bin, launchArgs, launch.BuildEnv(env, eff.Dir, eff.Env))
+}
+
+// effectiveForSource resolves a path rule directly; a .clauderc must pass the trust check first.
+func (a *App) effectiveForSource(g *config.Global, src source) (*config.Effective, error) {
+	if src.rcPath == "" {
+		return config.Resolve(g, &config.RC{Account: src.match.Account})
+	}
+	return a.effectiveFor(g, src.rcPath)
 }
 
 // effectiveFor checks trust for rcPath, then resolves it; a nil result means the default account.

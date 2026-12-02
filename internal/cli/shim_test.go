@@ -301,9 +301,18 @@ func TestShimBrokenConfig(t *testing.T) {
 			t.Fatalf("exit %d, execs %d", code, len(h.execs))
 		}
 	})
-	t.Run("no rc passes through with warning", func(t *testing.T) {
+	t.Run("no rc still blocks launch", func(t *testing.T) {
 		h := newHarness(t)
 		write(t, h.cfgPath, broken)
+		if code := h.shim("x"); code != 1 || len(h.execs) != 0 {
+			t.Fatalf("exit %d, execs %d", code, len(h.execs))
+		}
+		assertContains(t, h.errb.String(), "CLAUDE_SWITCHER_DISABLE=1")
+	})
+	t.Run("disable passes through with warning", func(t *testing.T) {
+		h := newHarness(t)
+		write(t, h.cfgPath, broken)
+		h.environ = append(h.environ, "CLAUDE_SWITCHER_DISABLE=1")
 		if code := h.shim("x"); code != 0 {
 			t.Fatalf("exit %d: %s", code, h.errb)
 		}
@@ -327,4 +336,77 @@ func TestShimExecError(t *testing.T) {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	assertContains(t, h.errb.String(), "claude-switcher: boom")
+}
+
+func TestShimPathRule(t *testing.T) {
+	sub := func(h *harness) string { return filepath.Join(h.home, "clients", "acme", "repo") }
+	setup := func(t *testing.T) *harness {
+		h := newHarness(t)
+		h.setAccounts(t, map[string]config.Account{"acme": {Paths: []string{"~/clients/acme"}}})
+		mkdir(t, sub(h))
+		h.cwd = sub(h)
+		return h
+	}
+	t.Run("rule selects account without allow", func(t *testing.T) {
+		h := setup(t)
+		if code := h.shim("-p", "hi"); code != 0 {
+			t.Fatalf("exit %d: %s", code, h.errb)
+		}
+		got, _ := envValue(h.lastExec(t).env, "CLAUDE_CONFIG_DIR")
+		if got != h.acctDir("acme") {
+			t.Errorf("CLAUDE_CONFIG_DIR = %q, want %q", got, h.acctDir("acme"))
+		}
+	})
+	t.Run("deeper rc overrides rule", func(t *testing.T) {
+		h := setup(t)
+		h.trustRC(t, h.writeRC(t, h.cwd, "account: default\n"))
+		if code := h.shim(); code != 0 {
+			t.Fatalf("exit %d: %s", code, h.errb)
+		}
+		if _, ok := envValue(h.lastExec(t).env, "CLAUDE_CONFIG_DIR"); ok {
+			t.Error("deeper default rc did not override the rule")
+		}
+	})
+	t.Run("rc in rule folder overrides rule", func(t *testing.T) {
+		h := setup(t)
+		h.trustRC(t, h.writeRC(t, filepath.Join(h.home, "clients", "acme"), "account: default\n"))
+		if code := h.shim(); code != 0 {
+			t.Fatalf("exit %d: %s", code, h.errb)
+		}
+		if _, ok := envValue(h.lastExec(t).env, "CLAUDE_CONFIG_DIR"); ok {
+			t.Error("rc in the rule folder did not win")
+		}
+	})
+	t.Run("rule beats rc higher up", func(t *testing.T) {
+		h := setup(t)
+		h.writeRC(t, h.home, "account: default\n") // untrusted: must not even be checked
+		if code := h.shim(); code != 0 {
+			t.Fatalf("exit %d: %s", code, h.errb)
+		}
+		got, _ := envValue(h.lastExec(t).env, "CLAUDE_CONFIG_DIR")
+		if got != h.acctDir("acme") {
+			t.Errorf("CLAUDE_CONFIG_DIR = %q", got)
+		}
+	})
+	t.Run("ambiguous rule blocks launch", func(t *testing.T) {
+		h := setup(t)
+		h.setAccounts(t, map[string]config.Account{
+			"acme":  {Paths: []string{"~/clients/acme"}},
+			"other": {Paths: []string{"~/clients/acme"}},
+		})
+		if code := h.shim(); code != 1 || len(h.execs) != 0 {
+			t.Fatalf("exit %d, execs %d", code, len(h.execs))
+		}
+		assertContains(t, h.errb.String(), "claimed by accounts")
+	})
+	t.Run("outside rule is default", func(t *testing.T) {
+		h := setup(t)
+		h.cwd = filepath.Join(h.home, "work")
+		if code := h.shim(); code != 0 {
+			t.Fatalf("exit %d: %s", code, h.errb)
+		}
+		if _, ok := envValue(h.lastExec(t).env, "CLAUDE_CONFIG_DIR"); ok {
+			t.Error("CLAUDE_CONFIG_DIR set outside any rule")
+		}
+	})
 }
