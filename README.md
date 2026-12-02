@@ -8,13 +8,26 @@ A symlink named `claude` points to the `claude-switcher` binary. It runs before 
 
 ## Install
 
+### Homebrew
+
+```sh
+brew install --cask lukaszraczylo/taps/claude-switcher
+claude-switcher install
+```
+
+### From source
+
 Run this command in the repository:
 
 ```sh
 make install
 ```
 
-The command builds `bin/claude-switcher`, copies it to `~/.local/bin/claude-switcher` and runs `claude-switcher install`. The `install` subcommand creates the symlink `~/.local/share/claude-switcher/bin/claude`. It prints a PATH line and does not edit your shell files.
+The command builds `bin/claude-switcher`, copies it to `~/.local/bin/claude-switcher` and runs `claude-switcher install`.
+
+### Create the shim
+
+The `install` subcommand creates the symlink `~/.local/share/claude-switcher/bin/claude`. The link points at the `claude-switcher` entry on PATH, such as `/opt/homebrew/bin/claude-switcher`, so a `brew upgrade` does not break it. The command prints a PATH line and does not edit your shell files.
 
 Add the printed line to `~/.zshrc`, after any line that adds `~/.local/bin`. The shim dir must come first on PATH:
 
@@ -188,3 +201,17 @@ make test       # go test -race -count=1 ./...
 make lint       # golangci-lint run ./...
 make snapshot   # goreleaser release --snapshot --clean
 ```
+
+## Release
+
+A push to `main` that changes Go code, `go.mod`, `go.sum` or `.goreleaser.yaml` starts the release workflow. The workflow uses `lukaszraczylo/shared-actions`. It computes the version from the commit subjects with `semver.yaml`:
+
+- `feat:` starts a minor release.
+- `fix:`, `chore:`, `docs:` and the other conventional types start a patch release.
+- Only a `Semver-Major:` trailer line starts a major release.
+
+GoReleaser then publishes the GitHub release, signs the checksum file with cosign and updates the cask in `lukaszraczylo/homebrew-taps`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

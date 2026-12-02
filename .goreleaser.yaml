@@ -1,7 +1,5 @@
 version: 2
 
-project_name: claude-switcher
-
 builds:
   - id: claude-switcher
     main: ./cmd/claude-switcher
@@ -16,18 +14,68 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X main.version={{.Version}}
-
-universal_binaries:
-  - replace: true
+      - -s -w
+      - -X main.version={{.Version}}
 
 archives:
-  - formats: [tar.gz]
+  - id: claude-switcher
+    formats: [tar.gz]
+    name_template: "claude-switcher-{{ .Os }}-{{ .Arch }}"
     files:
+      - LICENSE
       - README.md
 
 checksum:
-  name_template: checksums.txt
+  name_template: "claude-switcher-checksums.txt"
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^Merge'
+      - '^WIP'
+      - '^chore: '
 
 release:
-  disable: true
+  github:
+    owner: lukaszraczylo
+    name: claude-switcher
+  name_template: "version {{.Version}}"
+  draft: false
+  prerelease: auto
+
+homebrew_casks:
+  - name: claude-switcher
+    repository:
+      owner: lukaszraczylo
+      name: homebrew-taps
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/lukaszraczylo/claude-switcher
+    description: "Per-directory Claude Code accounts that share one ~/.claude"
+    license: MIT
+    caveats: |
+      Create the claude shim, then put its dir first on PATH:
+        claude-switcher install
+      Add the printed export line to ~/.zshrc after any line that adds ~/.local/bin.
+      Check the setup with: claude-switcher doctor
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/claude-switcher"]
+          end
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+    output: true
