@@ -61,8 +61,9 @@ func (a *App) cmdAdd(args []string) error {
 		return err
 	}
 	say(a.Stdout, "added account %q at %s (%d linked)\n", name, acctDir, len(rep.Linked))
-	say(a.Stdout, "To log in: cd into a dir with a .clauderc for this account, run claude, then run /login.\n")
-	say(a.Stdout, "To create the .clauderc: %s init %s\n", prog, name)
+	say(a.Stdout, "Map folders to it: add paths: [~/your/folder] under accounts.%s in %s\n", name, path)
+	say(a.Stdout, "Or write a .clauderc in one dir: %s init %s\n", prog, name)
+	say(a.Stdout, "Then run claude in a mapped dir and run /login once.\n")
 	return nil
 }
 
