@@ -195,8 +195,8 @@ func (a *App) cmdInstall(args []string) error {
 	if err != nil {
 		return fmt.Errorf("resolve self: %w", err)
 	}
-	if self, err = filepath.EvalSymlinks(self); err != nil {
-		return fmt.Errorf("resolve self: %w", err)
+	if self, err = a.stableSelf(self); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(dir, binDirMode); err != nil {
 		return fmt.Errorf("create %s: %w", dir, err)
@@ -231,4 +231,23 @@ func replaceSymlink(link, target string) error {
 		return fmt.Errorf("symlink %s: %w", link, err)
 	}
 	return nil
+}
+
+// stableSelf prefers a PATH entry that resolves to this binary, such as Homebrew's
+// bin symlink, because the resolved file sits in a versioned dir that an upgrade deletes.
+func (a *App) stableSelf(self string) (string, error) {
+	real, err := filepath.EvalSymlinks(self)
+	if err != nil {
+		return "", fmt.Errorf("resolve self: %w", err)
+	}
+	for _, dir := range filepath.SplitList(a.getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		cand := filepath.Join(dir, prog)
+		if r, err := filepath.EvalSymlinks(cand); err == nil && r == real {
+			return cand, nil
+		}
+	}
+	return real, nil
 }

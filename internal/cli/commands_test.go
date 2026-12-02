@@ -503,3 +503,39 @@ func TestStatusPathRule(t *testing.T) {
 	assertContains(t, out, "account:     acme")
 	assertContains(t, out, "dir:         "+h.acctDir("acme"))
 }
+
+func TestInstallPrefersStablePathEntry(t *testing.T) {
+	h := newHarness(t)
+	versioned := filepath.Join(h.home, "Caskroom", "claude-switcher", "1.0.0", "claude-switcher")
+	writeExec(t, versioned, "#!/bin/sh\n")
+	brewBin := filepath.Join(h.home, "brew", "bin")
+	mkdir(t, brewBin)
+	stable := filepath.Join(brewBin, "claude-switcher")
+	if err := os.Symlink(versioned, stable); err != nil {
+		t.Fatal(err)
+	}
+	h.self = versioned
+	h.environ = []string{"PATH=" + filepath.Join(h.home, "empty") + "::" + brewBin + ":" + h.pathDir}
+	binDir := filepath.Join(h.home, "shim")
+	h.mustRun(t, "install", "--bin-dir", binDir)
+	got, err := os.Readlink(filepath.Join(binDir, "claude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != stable {
+		t.Errorf("shim target = %s, want the stable PATH entry %s", got, stable)
+	}
+}
+
+func TestInstallFallsBackToResolvedSelf(t *testing.T) {
+	h := newHarness(t)
+	binDir := filepath.Join(h.home, "shim")
+	h.mustRun(t, "install", "--bin-dir", binDir)
+	got, err := os.Readlink(filepath.Join(binDir, "claude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != h.self {
+		t.Errorf("shim target = %s, want %s", got, h.self)
+	}
+}
