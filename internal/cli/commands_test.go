@@ -539,3 +539,42 @@ func TestInstallFallsBackToResolvedSelf(t *testing.T) {
 		t.Errorf("shim target = %s, want %s", got, h.self)
 	}
 }
+
+func TestListCredentialsFile(t *testing.T) {
+	tests := []struct {
+		setup func(t *testing.T, h *harness)
+		name  string
+		want  string
+	}{
+		{name: "regular file means logged in", want: "yes", setup: func(t *testing.T, h *harness) {
+			write(t, filepath.Join(h.acctDir("work"), credentialsFile), "{}")
+		}},
+		{name: "symlink is not this account's login", want: "no", setup: func(t *testing.T, h *harness) {
+			write(t, filepath.Join(h.mainDir, credentialsFile), "{}")
+			if err := os.Symlink(filepath.Join(h.mainDir, credentialsFile), filepath.Join(h.acctDir("work"), credentialsFile)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "absent", want: "no", setup: func(*testing.T, *harness) {}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.setAccounts(t, map[string]config.Account{"work": {}})
+			mkdir(t, h.acctDir("work"))
+			tc.setup(t, h)
+			h.mustRun(t, "list")
+			f := strings.Fields(strings.Split(strings.TrimSpace(h.out.String()), "\n")[1])
+			if f[3] != tc.want {
+				t.Errorf("logged in = %s, want %s", f[3], tc.want)
+			}
+		})
+	}
+}
+
+func TestKeychainProbeOnlyOnDarwin(t *testing.T) {
+	ok, err := keychainProbe("linux")("any")
+	if ok || err != nil {
+		t.Errorf("linux probe = %v, %v; want false, nil", ok, err)
+	}
+}

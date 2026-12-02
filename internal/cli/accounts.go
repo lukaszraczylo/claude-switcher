@@ -148,6 +148,9 @@ func (a *App) cmdList(args []string) error {
 }
 
 func (a *App) loginState(dir string) string {
+	if fi, err := os.Lstat(filepath.Join(dir, credentialsFile)); err == nil && fi.Mode().IsRegular() {
+		return "yes"
+	}
 	svc, err := keychainService(dir)
 	if err != nil {
 		return "unknown"

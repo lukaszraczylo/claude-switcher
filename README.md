@@ -1,6 +1,6 @@
 # claude-switcher
 
-claude-switcher selects a Claude Code account for each directory on macOS.
+claude-switcher selects a Claude Code account for each directory on macOS and Linux.
 
 The nearest `.clauderc` file names the account. The main config dir, `~/.claude`, is the default account. Every other account is a dir, for example `~/.claude-work`. Most entries in that dir are symlinks to the main dir. Login state, session data and caches stay inside the account dir.
 
@@ -8,12 +8,14 @@ A symlink named `claude` points to the `claude-switcher` binary. It runs before 
 
 ## Install
 
-### Homebrew
+### Homebrew (macOS and Linux)
 
 ```sh
 brew install --cask lukaszraczylo/taps/claude-switcher
 claude-switcher install
 ```
+
+On Linux without Homebrew, download the `claude-switcher-linux-<arch>.tar.gz` archive from the GitHub release and put `claude-switcher` in a dir on PATH.
 
 ### From source
 
@@ -61,7 +63,7 @@ Use `claude-switcher install --bin-dir DIR` to put the symlink in another dir.
 
 3. Run `claude` in a mapped dir, then run `/login` inside it.
 
-You log in once for each account. Claude Code keeps the login in the Keychain item for the account dir, so every mapped project dir uses the same login.
+You log in once for each account. Claude Code keeps the login with the account dir, so every mapped project dir uses the same login. On macOS the login is a Keychain item named after the account dir. On Linux it is the file `.credentials.json` in the account dir.
 
 Account names match `^[a-z0-9][a-z0-9_-]{0,31}$`. The name `default` is reserved.
 
@@ -156,7 +158,7 @@ The account-scoped patterns come from `AccountScoped` in `internal/linker/linker
 .claude.json   .claude.json.*   backups   policy-limits.json*
 remote-settings.json*   daemon*   *.lock   sessions   session-env
 ide   statsig   cache   stats-cache.json   telemetry
-mcp-needs-auth-cache.json   .switcher*
+mcp-needs-auth-cache.json   .switcher*   .credentials.json
 ```
 
 The linker never deletes or overwrites a file that is not a symlink. If a real file sits where a link belongs, the shim prints `claude-switcher: warning:` with the path and starts `claude` anyway.
@@ -182,7 +184,7 @@ help                               print the usage
 
 Exit codes: 0 for success, 1 for an error, 2 for a usage error.
 
-The `list` command shows the login state by checking for the Keychain item `Claude Code-credentials-<first 8 hex characters of sha256(account dir)>`. It runs `security find-generic-password -s <service>` and uses only the exit code. It never reads the secret.
+The `list` command shows the login state. It first checks for a regular `.credentials.json` file in the account dir. On macOS it then checks for the Keychain item `Claude Code-credentials-<first 8 hex characters of sha256(account dir)>`. It runs `security find-generic-password -s <service>` and uses only the exit code. It never reads the secret.
 
 ## Limits
 
@@ -191,7 +193,8 @@ The `list` command shows the login state by checking for the Keychain item `Clau
 - If `CLAUDE_SWITCHER_DISABLE=1` is set, the shim starts the real `claude` unchanged.
 - Without a `.clauderc` or a path rule for the current dir, the shim starts the real `claude` unchanged.
 - If the config file does not parse, the shim stops with an error. A path rule could otherwise start a client dir on the default account. Fix the file, or set `CLAUDE_SWITCHER_DISABLE=1`.
-- The claude-switcher binary supports macOS only. The release build targets darwin on amd64 and arm64.
+- The release build targets macOS and Linux on amd64 and arm64.
+- Separate account dirs do not keep two Claude Console sign-ins without an API key apart. Claude Code stores that kind of sign-in outside the config dir.
 
 ## Development
 

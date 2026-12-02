@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -29,6 +30,7 @@ const (
 	exitError        = 1
 	exitUsage        = 2
 	securityBin      = "security"
+	credentialsFile  = ".credentials.json"
 	defaultVersion   = "dev"
 	overlayFileName  = ".switcher-settings.json"
 	mainSettingsName = "settings.json"
@@ -59,7 +61,7 @@ func Default(version string) *App {
 		Getwd:    os.Getwd,
 		Environ:  os.Environ,
 		Exec:     launch.Exec,
-		Keychain: securityProbe,
+		Keychain: keychainProbe(runtime.GOOS),
 		Self:     os.Executable,
 		Version:  version,
 	}
@@ -70,6 +72,14 @@ func Shim(args []string) int { return Default(defaultVersion).Shim(args) }
 
 // Run runs a claude-switcher subcommand with the real process dependencies and returns the exit code.
 func Run(args []string) int { return Default(defaultVersion).Run(args) }
+
+// keychainProbe returns the Keychain check for goos; only macOS has a Keychain.
+func keychainProbe(goos string) func(string) (bool, error) {
+	if goos == "darwin" {
+		return securityProbe
+	}
+	return func(string) (bool, error) { return false, nil }
+}
 
 // securityProbe checks for a Keychain item by exit code only; it never asks security for the secret.
 func securityProbe(service string) (bool, error) {
