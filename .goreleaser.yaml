@@ -1,0 +1,33 @@
+version: 2
+
+project_name: claude-switcher
+
+builds:
+  - id: claude-switcher
+    main: ./cmd/claude-switcher
+    binary: claude-switcher
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+universal_binaries:
+  - replace: true
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  disable: true
