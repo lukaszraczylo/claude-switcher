@@ -27,6 +27,7 @@ var AccountScoped = []string{
 	".claude.json", ".claude.json.*", "backups", "policy-limits.json*", "remote-settings.json*",
 	"daemon*", "*.lock", "sessions", "session-env", "ide", "statsig", "cache",
 	"stats-cache.json", "telemetry", "mcp-needs-auth-cache.json", ".switcher*",
+	".credentials.json", // login file on Linux, and on macOS when the Keychain refuses the write
 }
 
 // Farmed lists top-level directories whose entries are linked one by one.

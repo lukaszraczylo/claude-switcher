@@ -140,7 +140,7 @@ func TestFreshAccountGetsAllLinks(t *testing.T) {
 
 func TestAccountScopedNotLinked(t *testing.T) {
 	mainDir, acct := trees(t)
-	names := []string{".claude.json", "policy-limits.json.signature.json", "daemon.lock", "daemon.pid", "x.lock", ".switcher-state"}
+	names := []string{".claude.json", ".credentials.json", "policy-limits.json.signature.json", "daemon.lock", "daemon.pid", "x.lock", ".switcher-state"}
 	for _, n := range names {
 		write(t, filepath.Join(mainDir, n), "x")
 	}
