@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -576,5 +577,32 @@ func TestKeychainProbeOnlyOnDarwin(t *testing.T) {
 	ok, err := keychainProbe("linux")("any")
 	if ok || err != nil {
 		t.Errorf("linux probe = %v, %v; want false, nil", ok, err)
+	}
+}
+
+func TestRunPingsOncePerRealCommand(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"no args", nil, nil},
+		{"unknown command", []string{"frobnicate"}, nil},
+		{"help", []string{"help"}, nil},
+		{"version", []string{"version"}, nil},
+		{"flag help", []string{"add", "-h"}, nil},
+		{"long flag help", []string{"add", "--help"}, nil},
+		{"list", []string{"list"}, []string{"1.2.3"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			var got []string
+			h.app.Ping = func(v string) { got = append(got, v) }
+			h.run(tt.args...)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("pings = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

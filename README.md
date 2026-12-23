@@ -215,6 +215,12 @@ A push to `main` that changes Go code, `go.mod`, `go.sum` or `.goreleaser.yaml` 
 
 GoReleaser then publishes the GitHub release, signs the checksum file with cosign and updates the cask in `lukaszraczylo/homebrew-taps`.
 
+## Telemetry
+
+Each `claude-switcher` command sends one anonymous adoption ping: project name, version and timestamp. It has a 2-second timeout and cannot block the command. The `claude` shim, `version`, `help` and the help flags send no ping.
+
+To opt out, set `DO_NOT_TRACK=1`, `OSS_TELEMETRY_DISABLED=1` or `CLAUDE_SWITCHER_DISABLE_TELEMETRY=1`. See [oss-telemetry](https://github.com/lukaszraczylo/oss-telemetry#disabling-telemetry) for the wire format and source.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

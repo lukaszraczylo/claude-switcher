@@ -49,7 +49,9 @@ type App struct {
 	// Keychain reports whether a Keychain item with the given service name exists. It never reads the secret.
 	Keychain func(service string) (bool, error)
 	// Self returns the path of this binary.
-	Self    func() (string, error)
+	Self func() (string, error)
+	// Ping sends the adoption ping with the release version; nil sends nothing.
+	Ping    func(version string)
 	Version string
 }
 
@@ -152,12 +154,23 @@ func (a *App) Run(args []string) int {
 		if c.name != args[0] {
 			continue
 		}
+		if a.Ping != nil && pingsFor(c.name, args[1:]) {
+			a.Ping(a.Version)
+		}
 		err := c.run(a, args[1:])
 		return a.report(c, err)
 	}
 	say(a.Stderr, "%s: unknown command %q\n", prog, args[0])
 	a.printHelp(a.Stderr)
 	return exitUsage
+}
+
+// pingsFor reports whether a command run counts as real use: not version, help or a help flag.
+func pingsFor(name string, args []string) bool {
+	if slices.Contains([]string{"version", "help"}, name) {
+		return false
+	}
+	return !slices.ContainsFunc(args, func(arg string) bool { return arg == "-h" || arg == "--help" || arg == "-help" })
 }
 
 func (a *App) report(c command, err error) int {
